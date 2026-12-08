@@ -7,15 +7,17 @@
 
 using namespace std;
 
+// ---------- Game 1: Numerical Tic-Tac-Toe ----------
 void play_numerical() {
-    auto ui = make_shared<NumUI>();          
-    auto board = make_shared<NumBoard>();    
-    auto players = ui->setup_players();      
+    auto ui = make_shared<NumUI>();          // console UI of the game
+    auto board = make_shared<NumBoard>();    // game rules and board
+    auto players = ui->setup_players();      // ask for names and player types
 
     bgf::GameEngine<int> game(board, players, ui);
-    game.run();                             
+    game.run();                              // play until win or draw
 }
 
+// ---------- Game 2: Infinity Tic-Tac-Toe ----------
 void play_infinity() {
     auto ui = make_shared<InfinityConsoleUI>();
     auto board = make_shared<InfinityBoard>();
@@ -25,6 +27,7 @@ void play_infinity() {
     game.run();
 }
 
+// Let the user choose which of the three games to start.
 int main() {
     while (true) {
         cout << "\n==============================\n"
@@ -36,6 +39,7 @@ int main() {
              << "Choose a game: ";
 
         int choice;
+        // If the user typed something that is not a number, clear and retry
         if (!(cin >> choice)) {
             cin.clear();
             cin.ignore(numeric_limits<streamsize>::max(), '\n');
