@@ -1,0 +1,62 @@
+#include "BoardGame_Framework.h"
+#include "NumTicTacToe_Game.h"
+#include "Infinity_Game.h"
+#include <iostream>
+#include <limits>
+#include <memory>
+
+using namespace std;
+
+void play_numerical() {
+    auto ui = make_shared<NumUI>();          
+    auto board = make_shared<NumBoard>();    
+    auto players = ui->setup_players();      
+
+    bgf::GameEngine<int> game(board, players, ui);
+    game.run();                             
+}
+
+void play_infinity() {
+    auto ui = make_shared<InfinityConsoleUI>();
+    auto board = make_shared<InfinityBoard>();
+    auto players = ui->setup_players();
+
+    bgf::GameEngine<char> game(board, players, ui);
+    game.run();
+}
+
+int main() {
+    while (true) {
+        cout << "\n==============================\n"
+             << "   FCAI Board Games Menu\n"
+             << "==============================\n"
+             << "1. Numerical Tic-Tac-Toe\n"
+             << "2. Infinity Tic-Tac-Toe\n"
+             << "0. Exit\n"
+             << "Choose a game: ";
+
+        int choice;
+        if (!(cin >> choice)) {
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            continue;
+        }
+
+        if (choice == 0) break;
+
+        switch (choice) {
+        case 1:
+            play_numerical();
+            break;
+        case 2:
+            play_infinity();
+            break;
+        default:
+            cout << "Invalid choice. Try again.\n";
+            break;
+        }
+    }
+
+    cout << "Goodbye!\n";
+    return 0;
+}
