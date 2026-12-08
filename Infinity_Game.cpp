@@ -39,7 +39,7 @@ bool InfinityBoard::update_board(const bgf::Move<char>& move) {
     return true;
 }
 
-// Undo the last move and restore an old mark if that move caused one to disappear.
+// Undo the last move and restore the old mark if that move caused one to disappear.
 bool InfinityBoard::undo_move(const bgf::Move<char>& move) {
     int x = move.get_x();
     int y = move.get_y();
