@@ -1,9 +1,3 @@
-/**5 x 5 Tic Tac Toe
- Introduction: A variant played on a larger 5x5 grid where the goal is to have the most three-in-a-rowsequences.
-
- Board: A 5x5 grid.  Rules: Players take turns placing their mark in an empty square until only one square remainsempty.
-This results in a total of 24 moves (12 for each player). */
-
 #pragma once
 
 
