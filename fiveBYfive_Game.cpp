@@ -127,7 +127,7 @@ vector<bgf::Move<char>> fiveBYfiveBoard::get_valid_moves(char symbol) const
 
 
 
-// ==================== fiveBYfiveBoard ====================
+// ==================== fiveBYfiveUI ====================
 
 
 
