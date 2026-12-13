@@ -1,7 +1,7 @@
 #include "fiveBYfive_Game.h"
-#include <algorithm>
 #include <iostream>
 #include <limits>
+
 
 
 // ==================== fiveBYfiveBoard ====================
@@ -19,12 +19,12 @@ bool fiveBYfiveBoard::update_board(const bgf::Move<char>& move)
     int y = move.get_y();
     char sym = move.get_symbol();
 
-    
+    // Stop after 24 moves or reject invalid/occupied cells
     if (n_moves >= 24 || !in_bounds(x, y) || board[x][y] != BLANK) 
         return false;
     
-    board[x][y] = sym;  
-    ++n_moves;  
+    board[x][y] = sym;  // place the symbol on the board
+    ++n_moves;  // update the moves counter
     return true;
 }
 
@@ -34,28 +34,29 @@ int fiveBYfiveBoard::count_three_in_a_row(char sym) const
 
     int count = 0;
 
-    for(int i = 0; i < 5; ++i)  
+    for(int i = 0; i < 5; ++i)  // for loop to iterate through each row
     {
-        for(int j = 0; j < 5; ++j)  
+        for(int j = 0; j < 5; ++j)  // for loop to iterate through each column
         {
 
-            if (sym == BLANK) continue;  
+            if (sym == BLANK) continue;  // Skip cells without sym
 
-              
-            if(j <= 2 && board[i][j + 1] == sym && board[i][j + 2] == sym)  
+            // j <= 2 ensures we don't go out of bounds when checking j+1 and j+2  
+            if(j <= 2 && board[i][j + 1] == sym && board[i][j + 2] == sym)  // check horizontal
                 ++count;  
 
 
-            
-            if(i <= 2 && board[i+1][j] == sym && board[i +2][j] == sym)  
+            // i <= 2 ensures we don't go out of bounds when checking i+1 and i+2
+            if(i <= 2 && board[i+1][j] == sym && board[i +2][j] == sym)  // check vertical 
                 ++count; 
 
             
-            if(i <= 2 && j <= 2 && board[i + 1][j + 1] == sym && board[i + 2][j + 2] == sym)  
+            if(i <= 2 && j <= 2 && board[i + 1][j + 1] == sym && board[i + 2][j + 2] == sym)  // check main diagonal 
                 ++count; 
 
 
-            if(i <= 2 && j >= 2 && board[i + 1] [j - 1] == sym && board[i + 2][j - 2] == sym) 
+            // we did this beacause we need to check the diagonal from top right to bottom left, so we decrement j instead of incrementing it
+            if(i <= 2 && j >= 2 && board[i + 1] [j - 1] == sym && board[i + 2][j - 2] == sym)  // check anti-diagonal 
                 ++count;  
         }
     }
@@ -66,7 +67,7 @@ int fiveBYfiveBoard::count_three_in_a_row(char sym) const
 
 bool fiveBYfiveBoard::is_win(const bgf::Player<char>& player) const
 {
-    if(n_moves < 24) 
+    if(n_moves < 24) // game ends after 24 moves 
         return false;
 
     char sym = player.get_symbol();
@@ -80,7 +81,7 @@ bool fiveBYfiveBoard::is_win(const bgf::Player<char>& player) const
 
 bool fiveBYfiveBoard::is_draw(const bgf::Player<char>& player) const
 {
-    if(n_moves < 24) 
+    if(n_moves < 24) // game ends after 24 moves 
         return false;
 
     char sym = player.get_symbol();
@@ -92,7 +93,7 @@ bool fiveBYfiveBoard::is_draw(const bgf::Player<char>& player) const
 
 bool fiveBYfiveBoard::is_lose(const bgf::Player<char>& player) const
 {
-    if(n_moves < 24) 
+    if(n_moves < 24) // game ends after 24 moves 
         return false;
 
     char sym = player.get_symbol();
@@ -140,13 +141,16 @@ array<shared_ptr<bgf::Player<char>>, 2> fiveBYfiveUI::setup_players()
         string name = prompt_player_name(label);
         bgf::PlayerType type = prompt_player_type(label);
 
-        switch (type) {
-        case bgf::PlayerType::RANDOM:
-            return make_shared<bgf::RandomPlayer<char>>(name, symbol);
-        case bgf::PlayerType::HUMAN:
-        default:
-            return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
+        if (type == bgf::PlayerType::AI) {
+            display_message("Smart AI is not enabled for this game; using Random Computer.");
+            type = bgf::PlayerType::RANDOM;
         }
+
+        if (type == bgf::PlayerType::RANDOM) {
+            return make_shared<bgf::RandomPlayer<char>>(name, symbol);
+        }
+
+        return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
         };
 
     return {
