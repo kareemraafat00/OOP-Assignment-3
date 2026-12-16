@@ -30,9 +30,15 @@ public:
     vector<bgf::Move<char>> get_valid_moves(char symbol) const override;
 };
 
-class PyramidAIPlayer : public bgf::Player<char> {
+class PyramidMinimaxPlayer : public bgf::Player<char> {
+private:
+    static constexpr int MAX_DEPTH = 9;
+    mt19937 rng{ random_device{}() };
+
+    int minimax(bgf::Board<char>& sim_board, int depth, bool is_maximizing) const;
+
 public:
-    PyramidAIPlayer(string name, char symbol);
+    PyramidMinimaxPlayer(string name, char symbol);
     optional<bgf::Move<char>> choose_move() override;
 };
 
