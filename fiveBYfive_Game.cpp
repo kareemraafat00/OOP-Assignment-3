@@ -1,4 +1,5 @@
 #include "fiveBYfive_Game.h"
+#include <algorithm>
 #include <iostream>
 #include <limits>
 
@@ -25,6 +26,19 @@ bool fiveBYfiveBoard::update_board(const bgf::Move<char>& move)
     
     board[x][y] = sym;  // place the symbol on the board
     ++n_moves;  // update the moves counter
+    return true;
+}
+
+bool fiveBYfiveBoard::undo_move(const bgf::Move<char>& move)
+{
+    int x = move.get_x();
+    int y = move.get_y();
+
+    if (!in_bounds(x, y) || board[x][y] == BLANK)
+        return false;
+
+    board[x][y] = BLANK;
+    --n_moves;
     return true;
 }
 
@@ -127,6 +141,79 @@ vector<bgf::Move<char>> fiveBYfiveBoard::get_valid_moves(char symbol) const
 
 
 
+// ==================== fiveBYfiveMinimaxPlayer ====================
+
+fiveBYfiveMinimaxPlayer::fiveBYfiveMinimaxPlayer(string name, char symbol)
+    : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI)
+{
+}
+
+char fiveBYfiveMinimaxPlayer::opponent_symbol() const
+{
+    return (symbol == 'X') ? 'O' : 'X';
+}
+
+// The whole game has up to 24 moves, so the AI only looks MAX_DEPTH moves ahead.
+// The game is won by having MORE three-in-a-row lines at the end, so the score of a
+// position is simply: (our lines) - (opponent's lines).
+int fiveBYfiveMinimaxPlayer::minimax(fiveBYfiveBoard& sim_board, int depth, bool is_maximizing) const
+{
+    char mover = is_maximizing ? symbol : opponent_symbol();
+    vector<bgf::Move<char>> moves = sim_board.get_valid_moves(mover);
+
+    // Stop when the game is over (no moves left) or when we looked far enough ahead
+    if (moves.empty() || depth == MAX_DEPTH)
+        return sim_board.count_three_in_a_row(symbol) - sim_board.count_three_in_a_row(opponent_symbol());
+
+    int best_score = is_maximizing ? numeric_limits<int>::min() : numeric_limits<int>::max();
+
+    for (const auto& next_move : moves)
+    {
+        sim_board.update_board(next_move);
+        int score = minimax(sim_board, depth + 1, !is_maximizing);
+        sim_board.undo_move(next_move);
+
+        best_score = is_maximizing ? max(best_score, score) : min(best_score, score);
+    }
+    return best_score;
+}
+
+optional<bgf::Move<char>> fiveBYfiveMinimaxPlayer::choose_move()
+{
+    const bgf::Board<char>* board = get_board_ptr();
+    if (!board) return nullopt;
+
+    // We need count_three_in_a_row(), which only fiveBYfiveBoard has, so we make our
+    // copy of the board with that exact type (the board we are given IS a fiveBYfiveBoard)
+    fiveBYfiveBoard sim_board = *static_cast<const fiveBYfiveBoard*>(board);
+
+    vector<bgf::Move<char>> candidates = sim_board.get_valid_moves(symbol);
+    if (candidates.empty()) return nullopt;
+
+    int best_score = numeric_limits<int>::min();
+    vector<bgf::Move<char>> best_moves;
+
+    for (const auto& candidate : candidates)
+    {
+        sim_board.update_board(candidate);
+        int score = minimax(sim_board, 1, false);  // after our move it is the opponent's turn
+        sim_board.undo_move(candidate);
+
+        if (score > best_score)
+        {
+            best_score = score;
+            best_moves.clear();
+        }
+        if (score == best_score)
+            best_moves.push_back(candidate);
+    }
+
+    // Many moves can have the same score, so pick one of the best at random
+    uniform_int_distribution<int> dist(0, static_cast<int>(best_moves.size()) - 1);
+    return best_moves[dist(rng)];
+}
+
+
 // ==================== fiveBYfiveUI ====================
 
 
@@ -142,8 +229,7 @@ array<shared_ptr<bgf::Player<char>>, 2> fiveBYfiveUI::setup_players()
         bgf::PlayerType type = prompt_player_type(label);
 
         if (type == bgf::PlayerType::AI) {
-            display_message("Smart AI is not enabled for this game; using Random Computer.");
-            type = bgf::PlayerType::RANDOM;
+            return make_shared<fiveBYfiveMinimaxPlayer>(name, symbol);
         }
 
         if (type == bgf::PlayerType::RANDOM) {
