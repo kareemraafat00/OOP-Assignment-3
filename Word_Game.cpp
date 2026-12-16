@@ -1,4 +1,5 @@
 #include "Word_Game.h"
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iostream>
@@ -33,6 +34,19 @@ bool WordBoard::update_board(const bgf::Move<char>& move) {
 }
 
 
+bool WordBoard::undo_move(const bgf::Move<char>& move) {
+    int x = move.get_x();
+    int y = move.get_y();
+
+    if (!in_bounds(x, y) || board[x][y] == BLANK) {
+        return false;
+    }
+
+    board[x][y] = BLANK;
+    --n_moves;
+    return true;
+}
+
 
 bool WordBoard::is_win(const bgf::Player<char>& player) const 
 {
@@ -63,6 +77,10 @@ bool WordBoard::is_draw(const bgf::Player<char>& player) const
 }
 
 
+unique_ptr<bgf::Board<char>> WordBoard::clone() const {
+    return make_unique<WordBoard>(*this);
+}
+
 
 vector<bgf::Move<char>> WordBoard::get_valid_moves(char symbol) const 
 {
@@ -87,11 +105,75 @@ vector<bgf::Move<char>> WordBoard::get_valid_moves(char symbol) const
 }
 
 
+// ==================== WordMinimaxPlayer ====================
+
+WordMinimaxPlayer::WordMinimaxPlayer(string name, char symbol)
+    : bgf::Player<char>(move(name), symbol, bgf::PlayerType::AI) {
+}
+
+
+int WordMinimaxPlayer::minimax(bgf::Board<char>& sim_board, int depth, bool is_maximizing) const
+{
+    // If there is a word on the board, the player who moved LAST made it.
+    // is_maximizing means it is the AI's turn now, so the last mover was the opponent.
+    if (sim_board.is_win(*this)) {
+        return is_maximizing ? depth - 10 : 10 - depth;
+    }
+
+    // Draw, or we looked far enough ahead: stop and call it neutral
+    if (sim_board.is_draw(*this) || depth == MAX_DEPTH) {
+        return 0;
+    }
+
+    int best_score = is_maximizing ? numeric_limits<int>::min() : numeric_limits<int>::max();
+
+    for (const auto& move : sim_board.get_valid_moves(this->symbol)) {
+        sim_board.update_board(move);
+        int score = minimax(sim_board, depth + 1, !is_maximizing);
+        sim_board.undo_move(move);
+
+        best_score = is_maximizing ? max(best_score, score) : min(best_score, score);
+    }
+    return best_score;
+}
+
+
+optional<bgf::Move<char>> WordMinimaxPlayer::choose_move()
+{
+    const bgf::Board<char>* board = this->get_board_ptr();
+    if (!board) return nullopt;
+
+    // Work on a copy so the real board is never touched
+    unique_ptr<bgf::Board<char>> sim_board = board->clone();
+    if (!sim_board) return nullopt;
+
+    vector<bgf::Move<char>> candidates = sim_board->get_valid_moves(this->symbol);
+    if (candidates.empty()) return nullopt;
+
+    int best_score = numeric_limits<int>::min();
+    vector<bgf::Move<char>> best_moves;
+
+    for (const auto& move : candidates) {
+        sim_board->update_board(move);
+        int score = minimax(*sim_board, 1, false);  // after our move it is the opponent's turn
+        sim_board->undo_move(move);
+
+        if (score > best_score) {
+            best_score = score;
+            best_moves.clear();
+        }
+        if (score == best_score) {
+            best_moves.push_back(move);
+        }
+    }
+
+    // Many moves usually have the same score, so pick one of the best at random
+    uniform_int_distribution<int> dist(0, static_cast<int>(best_moves.size()) - 1);
+    return best_moves[dist(rng)];
+}
 
 
 // ==================== WordUI ====================
-
-    
 
 WordUI::WordUI()
     : bgf::ConsoleUI<char>(3) {}
@@ -103,16 +185,15 @@ array<shared_ptr<bgf::Player<char>>, 2> WordUI::setup_players()
         string name = prompt_player_name(label);
         bgf::PlayerType type = prompt_player_type(label);
 
-        if (type == bgf::PlayerType::AI) {
-            display_message("Smart AI is not enabled for this game; using Random Computer.");
-            type = bgf::PlayerType::RANDOM;
-        }
-
-        if (type == bgf::PlayerType::RANDOM) {
+        switch (type) {
+        case bgf::PlayerType::RANDOM:
             return make_shared<bgf::RandomPlayer<char>>(name, symbol);
+        case bgf::PlayerType::AI:
+            return make_shared<WordMinimaxPlayer>(name, symbol);
+        case bgf::PlayerType::HUMAN:
+        default:
+            return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
         }
-
-        return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
         };
 
     return {
