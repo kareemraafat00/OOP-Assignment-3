@@ -219,5 +219,6 @@ optional<bgf::Move<char>> WordUI::get_human_move(const bgf::Player<char>& player
         cout << "Invalid input. Please enter two numbers between 0 and 2 and an uppercase letter: ";
     }
 
+    letter = static_cast<char>(toupper(static_cast<unsigned char>(letter)));
     return bgf::Move<char>(x, y, letter);
 }
