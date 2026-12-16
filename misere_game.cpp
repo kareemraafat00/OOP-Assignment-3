@@ -1,4 +1,5 @@
 #include "Misere_Game.h"
+#include <algorithm>
 #include <iostream>
 #include <limits>
 
@@ -21,6 +22,20 @@ bool MisereBoard::update_board(const bgf::Move<char>& move) {
 
     board[x][y] = move.get_symbol();
     ++n_moves;
+    return true;
+}
+
+
+bool MisereBoard::undo_move(const bgf::Move<char>& move) {
+    int x = move.get_x();
+    int y = move.get_y();
+
+    if (!in_bounds(x, y) || board[x][y] == BLANK) {
+        return false;
+    }
+
+    board[x][y] = BLANK;
+    --n_moves;
     return true;
 }
 
@@ -51,6 +66,11 @@ bool MisereBoard::is_draw(const bgf::Player<char>& player) const {
 }
 
 
+unique_ptr<bgf::Board<char>> MisereBoard::clone() const {
+    return make_unique<MisereBoard>(*this);
+}
+
+
 vector<bgf::Move<char>> MisereBoard::get_valid_moves(char symbol) const {
     vector<bgf::Move<char>> moves;
     for (int i = 0; i < 3; ++i) {
@@ -61,6 +81,65 @@ vector<bgf::Move<char>> MisereBoard::get_valid_moves(char symbol) const {
         }
     }
     return moves;
+}
+
+// ==================== MisereMinimaxPlayer ====================
+
+MisereMinimaxPlayer::MisereMinimaxPlayer(string name, char symbol)
+    : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
+}
+
+char MisereMinimaxPlayer::opponent_symbol() const {
+    return (symbol == 'X') ? 'O' : 'X';
+}
+
+// Full minimax (a 3x3 board is small enough to search the whole game).
+// Remember: in Misere the player who makes three in a line LOSES.
+int MisereMinimaxPlayer::minimax(bgf::Board<char>& sim_board, int depth, bool is_maximizing) const {
+    bgf::Player<char> opponent("Opponent", opponent_symbol(), bgf::PlayerType::HUMAN);
+
+    if (sim_board.is_lose(*this)) return depth - 10;      // we made three, we lose
+    if (sim_board.is_lose(opponent)) return 10 - depth;   // the opponent made three, they lose
+    if (sim_board.is_draw(*this)) return 0;
+
+    int best_score = is_maximizing ? numeric_limits<int>::min() : numeric_limits<int>::max();
+    char mover = is_maximizing ? symbol : opponent_symbol();
+
+    for (const auto& next_move : sim_board.get_valid_moves(mover)) {
+        sim_board.update_board(next_move);
+        int score = minimax(sim_board, depth + 1, !is_maximizing);
+        sim_board.undo_move(next_move);
+
+        best_score = is_maximizing ? max(best_score, score) : min(best_score, score);
+    }
+    return best_score;
+}
+
+optional<bgf::Move<char>> MisereMinimaxPlayer::choose_move() {
+    const bgf::Board<char>* board = get_board_ptr();
+    if (!board) return nullopt;
+
+    // Work on a copy so the real board is never touched
+    unique_ptr<bgf::Board<char>> sim_board = board->clone();
+    if (!sim_board) return nullopt;
+
+    vector<bgf::Move<char>> candidates = sim_board->get_valid_moves(symbol);
+    if (candidates.empty()) return nullopt;
+
+    int best_score = numeric_limits<int>::min();
+    optional<bgf::Move<char>> best_move = nullopt;
+
+    for (const auto& candidate : candidates) {
+        sim_board->update_board(candidate);
+        int score = minimax(*sim_board, 1, false);  // after our move it is the opponent's turn
+        sim_board->undo_move(candidate);
+
+        if (score > best_score) {
+            best_score = score;
+            best_move = candidate;
+        }
+    }
+    return best_move;
 }
 
 // ==================== MisereUI ====================
@@ -78,8 +157,7 @@ array<shared_ptr<bgf::Player<char>>, 2> MisereUI::setup_players() {
 
 
         if (type == bgf::PlayerType::AI) {
-            display_message("Smart AI is not enabled for this game; using Random Computer.");
-            type = bgf::PlayerType::RANDOM;
+            return make_shared<MisereMinimaxPlayer>(name, symbol);
         }
 
         if (type == bgf::PlayerType::RANDOM) {
