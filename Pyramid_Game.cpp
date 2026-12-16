@@ -1,6 +1,8 @@
 #include "Pyramid_Game.h"
 #include <iostream>
 #include <iomanip>
+#include <algorithm>
+#include <limits>
 #include <limits>
 #include <random>
 #include <utility>
@@ -98,47 +100,70 @@ vector<bgf::Move<char>> PyramidBoard::get_valid_moves(char symbol) const {
     return moves;
 }
 
-PyramidAIPlayer::PyramidAIPlayer(string name, char symbol)
+PyramidMinimaxPlayer::PyramidMinimaxPlayer(string name, char symbol)
     : bgf::Player<char>(move(name), symbol, bgf::PlayerType::AI) {
 }
 
-// The AI first searches for a win, then tries to stop the opponent from winning.
-optional<bgf::Move<char>> PyramidAIPlayer::choose_move() {
-    const bgf::Board<char>* currentBoard = get_board_ptr();
-    if (!currentBoard) {
-        return nullopt;
-    }
+// The pyramid has nine playable cells, so Minimax can search to the end.
+int PyramidMinimaxPlayer::minimax(
+    bgf::Board<char>& sim_board, int depth, bool is_maximizing) const {
 
-    vector<bgf::Move<char>> moves = currentBoard->get_valid_moves(symbol);
-    if (moves.empty()) {
-        return nullopt;
-    }
-
+    const char otherSymbol = (symbol == 'X') ? 'O' : 'X';
     bgf::Player<char> self(name, symbol, bgf::PlayerType::AI);
-    char otherSymbol = (symbol == 'X') ? 'O' : 'X';
     bgf::Player<char> opponent("Opponent", otherSymbol, bgf::PlayerType::HUMAN);
-    unique_ptr<bgf::Board<char>> testBoard;
+    const bgf::Player<char>& previousMover = is_maximizing ? opponent : self;
 
-    // First, choose a move that wins immediately.
-    for (const auto& move : moves) {
-        testBoard = currentBoard->clone();
-        if (testBoard && testBoard->update_board(move) && testBoard->is_win(self)) {
-            return move;
-        }
+    if (sim_board.is_win(previousMover)) {
+        return is_maximizing ? depth - 10 : 10 - depth;
+    }
+    if (sim_board.is_draw(previousMover) || depth == MAX_DEPTH) {
+        return 0;
     }
 
-    // If possible, occupy a cell where the opponent could win on the next turn.
+    const char currentSymbol = is_maximizing ? symbol : otherSymbol;
+    vector<bgf::Move<char>> moves = sim_board.get_valid_moves(currentSymbol);
+    if (moves.empty()) return 0;
+
+    int bestScore = is_maximizing
+        ? numeric_limits<int>::min() : numeric_limits<int>::max();
+
     for (const auto& move : moves) {
-        testBoard = currentBoard->clone();
-        bgf::Move<char> opponentMove(move.get_x(), move.get_y(), otherSymbol);
-        if (testBoard && testBoard->update_board(opponentMove) && testBoard->is_win(opponent)) {
-            return move;
+        if (!sim_board.update_board(move)) continue;
+        int score = minimax(sim_board, depth + 1, !is_maximizing);
+        sim_board.undo_move(move);
+        bestScore = is_maximizing ? max(bestScore, score) : min(bestScore, score);
+    }
+    return bestScore;
+}
+
+optional<bgf::Move<char>> PyramidMinimaxPlayer::choose_move() {
+    const bgf::Board<char>* currentBoard = get_board_ptr();
+    if (!currentBoard) return nullopt;
+
+    unique_ptr<bgf::Board<char>> simBoard = currentBoard->clone();
+    if (!simBoard) return nullopt;
+
+    vector<bgf::Move<char>> candidates = simBoard->get_valid_moves(symbol);
+    if (candidates.empty()) return nullopt;
+
+    int bestScore = numeric_limits<int>::min();
+    vector<bgf::Move<char>> bestMoves;
+
+    for (const auto& move : candidates) {
+        if (!simBoard->update_board(move)) continue;
+        int score = minimax(*simBoard, 1, false);
+        simBoard->undo_move(move);
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestMoves.clear();
         }
+        if (score == bestScore) bestMoves.push_back(move);
     }
 
-    static mt19937 rng(random_device{}());
-    uniform_int_distribution<int> dist(0, static_cast<int>(moves.size()) - 1);
-    return moves[dist(rng)];
+    if (bestMoves.empty()) return nullopt;
+    uniform_int_distribution<int> dist(0, static_cast<int>(bestMoves.size()) - 1);
+    return bestMoves[dist(rng)];
 }
 
 PyramidConsoleUI::PyramidConsoleUI()
@@ -186,7 +211,7 @@ array<shared_ptr<bgf::Player<char>>, 2> PyramidConsoleUI::setup_players() {
         case bgf::PlayerType::RANDOM:
             return make_shared<bgf::RandomPlayer<char>>(name, symbol);
         case bgf::PlayerType::AI:
-            return make_shared<PyramidAIPlayer>(name, symbol);
+            return make_shared<PyramidMinimaxPlayer>(name, symbol);
         case bgf::PlayerType::HUMAN:
         default:
             return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
