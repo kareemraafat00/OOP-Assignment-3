@@ -28,9 +28,15 @@ public:
 };
 
 // A basic computer player that looks for an immediate win before moving randomly.
-class FourByFourAIPlayer : public bgf::Player<char> {
+class FourByFourMinimaxPlayer : public bgf::Player<char> {
+private:
+    static constexpr int MAX_DEPTH = 6;
+    mt19937 rng{ random_device{}() };
+
+    int minimax(bgf::Board<char>& sim_board, int depth, bool is_maximizing) const;
+
 public:
-    FourByFourAIPlayer(string name, char symbol);
+    FourByFourMinimaxPlayer(string name, char symbol);
     optional<bgf::Move<char>> choose_move() override;
 };
 
