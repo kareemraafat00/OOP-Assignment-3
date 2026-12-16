@@ -1,6 +1,8 @@
 #include "FourByFour_Game.h"
 #include <iostream>
 #include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include <limits>
 #include <random>
 #include <utility>
@@ -136,63 +138,71 @@ vector<bgf::Move<char>> FourByFourBoard::get_valid_moves(char symbol) const {
     return moves;
 }
 
-FourByFourAIPlayer::FourByFourAIPlayer(string name, char symbol)
+FourByFourMinimaxPlayer::FourByFourMinimaxPlayer(string name, char symbol)
     : bgf::Player<char>(move(name), symbol, bgf::PlayerType::AI) {
 }
 
-// The AI prefers an immediate win, then a move that avoids an immediate opponent win.
-optional<bgf::Move<char>> FourByFourAIPlayer::choose_move() {
-    const bgf::Board<char>* currentBoard = get_board_ptr();
-    if (!currentBoard) {
-        return nullopt;
-    }
+// Minimax evaluates wins for the player who made the previous move.
+// The depth limit prevents long movement cycles from making the search unbounded.
+int FourByFourMinimaxPlayer::minimax(
+    bgf::Board<char>& sim_board, int depth, bool is_maximizing) const {
 
-    vector<bgf::Move<char>> moves = currentBoard->get_valid_moves(symbol);
-    if (moves.empty()) {
-        return nullopt;
-    }
-
+    const char otherSymbol = (symbol == 'X') ? 'O' : 'X';
     bgf::Player<char> self(name, symbol, bgf::PlayerType::AI);
-    char otherSymbol = (symbol == 'X') ? 'O' : 'X';
     bgf::Player<char> opponent("Opponent", otherSymbol, bgf::PlayerType::HUMAN);
-    unique_ptr<bgf::Board<char>> testBoard;
-    vector<bgf::Move<char>> safeMoves;
+    const bgf::Player<char>& previousMover = is_maximizing ? opponent : self;
 
-    // Take a move immediately if it creates a winning line.
-    for (const auto& move : moves) {
-        testBoard = currentBoard->clone();
-        if (testBoard && testBoard->update_board(move) && testBoard->is_win(self)) {
-            return move;
-        }
+    if (sim_board.is_win(previousMover)) {
+        return is_maximizing ? depth - 10 : 10 - depth;
+    }
+    if (sim_board.is_draw(previousMover) || depth == MAX_DEPTH) {
+        return 0;
     }
 
-    // Prefer moves that do not let the opponent win on their next turn.
+    const char currentSymbol = is_maximizing ? symbol : otherSymbol;
+    vector<bgf::Move<char>> moves = sim_board.get_valid_moves(currentSymbol);
+    if (moves.empty()) return 0;
+
+    int bestScore = is_maximizing
+        ? numeric_limits<int>::min() : numeric_limits<int>::max();
+
     for (const auto& move : moves) {
-        testBoard = currentBoard->clone();
-        if (!testBoard || !testBoard->update_board(move)) {
-            continue;
-        }
+        if (!sim_board.update_board(move)) continue;
+        int score = minimax(sim_board, depth + 1, !is_maximizing);
+        sim_board.undo_move(move);
+        bestScore = is_maximizing ? max(bestScore, score) : min(bestScore, score);
+    }
+    return bestScore;
+}
 
-        bool opponentCanWin = false;
-        auto opponentMoves = testBoard->get_valid_moves(otherSymbol);
-        for (const auto& opponentMove : opponentMoves) {
-            unique_ptr<bgf::Board<char>> nextBoard = testBoard->clone();
-            if (nextBoard && nextBoard->update_board(opponentMove) && nextBoard->is_win(opponent)) {
-                opponentCanWin = true;
-                break;
-            }
-        }
+optional<bgf::Move<char>> FourByFourMinimaxPlayer::choose_move() {
+    const bgf::Board<char>* currentBoard = get_board_ptr();
+    if (!currentBoard) return nullopt;
 
-        if (!opponentCanWin) {
-            safeMoves.push_back(move);
+    unique_ptr<bgf::Board<char>> simBoard = currentBoard->clone();
+    if (!simBoard) return nullopt;
+
+    vector<bgf::Move<char>> candidates = simBoard->get_valid_moves(symbol);
+    if (candidates.empty()) return nullopt;
+
+    int bestScore = numeric_limits<int>::min();
+    vector<bgf::Move<char>> bestMoves;
+
+    for (const auto& move : candidates) {
+        if (!simBoard->update_board(move)) continue;
+        int score = minimax(*simBoard, 1, false);
+        simBoard->undo_move(move);
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestMoves.clear();
         }
+        if (score == bestScore) bestMoves.push_back(move);
     }
 
-    // If every move allows a possible win, choose from all legal moves.
-    const auto& choices = safeMoves.empty() ? moves : safeMoves;
-    static mt19937 rng(random_device{}());
-    uniform_int_distribution<int> dist(0, static_cast<int>(choices.size()) - 1);
-    return choices[dist(rng)];
+    if (bestMoves.empty()) return nullopt;
+    uniform_int_distribution<int> dist(0, static_cast<int>(bestMoves.size()) - 1);
+    return bestMoves[dist(rng)];
 }
 
 FourByFourConsoleUI::FourByFourConsoleUI()
@@ -209,7 +219,7 @@ array<shared_ptr<bgf::Player<char>>, 2> FourByFourConsoleUI::setup_players() {
         case bgf::PlayerType::RANDOM:
             return make_shared<bgf::RandomPlayer<char>>(name, symbol);
         case bgf::PlayerType::AI:
-            return make_shared<FourByFourAIPlayer>(name, symbol);
+            return make_shared<FourByFourMinimaxPlayer>(name, symbol);
         case bgf::PlayerType::HUMAN:
         default:
             return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
